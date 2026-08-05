@@ -16,7 +16,7 @@
 - Merged-view export for whiteout-aware additions, changes, renames, and deletions.
 - Crash and restart recovery for the merged mount.
 - Checksum-verifying prebuilt releases for macOS arm64 and Linux x86_64/arm64.
-- Homebrew-managed Microsandbox dependency prompts and Wreckroom self-update.
+- Cross-platform Microsandbox dependency prompts and Wreckroom self-update.
 
 ## 0.3: conformance and agent-ready environments
 

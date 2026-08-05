@@ -78,3 +78,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes --title "Wreckroom $GITHUB_REF_NAME"
+
+  verify-linux-installer:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install the published release with Microsandbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_home=$(mktemp -d)
+          curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/install.sh" |
+            HOME="$test_home" SHELL=/bin/bash WRECKROOM_VERSION="$GITHUB_REF_NAME" WRECKROOM_ASSUME_YES=1 sh
+          export PATH="$test_home/.local/bin:$PATH"
+          test "$(wreckroom --version)" = "wreckroom ${GITHUB_REF_NAME#v}"
+          wreckroom doctor

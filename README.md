@@ -40,27 +40,29 @@ Intel Macs and Windows are intentionally not supported in this release.
 
 ## Install
 
-The installer downloads the matching binary from the [latest GitHub release](https://github.com/storozhenko98/wreckroom/releases/latest), verifies it against `SHA256SUMS`, and installs it to `~/.local/bin`:
+The installer supports Apple Silicon macOS and KVM-enabled x86_64 or arm64 Linux. It downloads the matching binary from the [latest GitHub release](https://github.com/storozhenko98/wreckroom/releases/latest), verifies it against `SHA256SUMS`, and installs it to `~/.local/bin`:
 
 ```console
 curl --proto '=https' --tlsv1.2 -LsSf https://storozhenko98.github.io/wreckroom/install.sh | sh
 ```
 
-Wreckroom requires [Microsandbox 0.6.8 or newer](https://github.com/superradcompany/microsandbox#-getting-started). If `msb` is missing, the installer and CLI offer to install it with:
+If `~/.local/bin` is not already on `PATH`, the installer adds it to the appropriate zsh, bash, fish, or POSIX shell profile. It also links Wreckroom into a safe, writable directory already on the current `PATH` when one is available. Otherwise, it prints the single `export PATH=...` command needed in the current terminal; new terminals work without additional setup.
+
+Wreckroom requires [Microsandbox](https://github.com/superradcompany/microsandbox). If `msb` is missing, the installer and CLI offer to run Microsandbox's official cross-platform installer:
 
 ```console
-brew install superradcompany/tap/microsandbox
+curl -fsSL https://install.microsandbox.dev | sh
 ```
 
-They never install Homebrew itself. If Homebrew is missing, install it from [brew.sh](https://brew.sh) first. An existing manual Microsandbox installation is accepted; set `WRECKROOM_MSB` when its executable is not named `msb`.
+No Homebrew installation is required. On Linux, Microsandbox currently requires KVM, a glibc-based distribution, and glibc 2.39 or newer. An existing manual or Homebrew Microsandbox installation is accepted; set `WRECKROOM_MSB` when its executable is not named `msb`.
 
 To install a specific release or directory:
 
 ```console
-WRECKROOM_VERSION=v0.2.0 WRECKROOM_INSTALL_DIR="$HOME/bin" sh install.sh
+WRECKROOM_VERSION=v0.2.1 WRECKROOM_INSTALL_DIR="$HOME/bin" sh install.sh
 ```
 
-Set `WRECKROOM_INSTALL_DEPS=0` to skip the installer dependency check, or `WRECKROOM_ASSUME_YES=1` for non-interactive dependency installation.
+Set `WRECKROOM_INSTALL_DEPS=0` to skip the installer dependency check, `WRECKROOM_ASSUME_YES=1` for non-interactive dependency installation, or `WRECKROOM_MODIFY_PATH=0` to leave shell profiles untouched.
 
 Release builds check GitHub briefly when starting an interactive workspace and offer to update when a newer version exists. You can also check explicitly:
 
@@ -101,6 +103,10 @@ wreckroom discard
 ```
 
 `changes`, `apply`, and `discard` use the newest session for the current directory when no ID is supplied. They also accept a full session ID or unambiguous prefix.
+
+There is not a full-screen Wreckroom TUI yet. `wreckroom list` is the high-level session view; `msb ls`, `msb ps`, `msb inspect`, and `msb metrics` expose lower-level VM status. Use `wreckroom discard` rather than `msb rm` for Wreckroom sessions so the VM, private volume, and Wreckroom metadata are removed together. A Lazydocker-style monitor is on the roadmap.
+
+Wreckroom refuses to launch from the filesystem root or your home directory. Change into the specific directory you intend to isolate first; this prevents accidental whole-home scans and macOS privacy errors from protected folders such as `~/.Trash`.
 
 ## Parent inheritance
 
@@ -214,6 +220,7 @@ Please report security issues according to [SECURITY.md](SECURITY.md), not in a 
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test
+sh scripts/test-installer.sh
 ```
 
 The unit suite exercises manifest changes, ordinary apply, conflict refusal, directory-deletion conflicts, symlink escape refusal, forced type replacement, the COW setup contract, and update metadata. Releases are additionally exercised end to end against Microsandbox on Apple Silicon for default isolation, merged-view review/apply/discard, conflict refusal, and read-only parent inheritance.

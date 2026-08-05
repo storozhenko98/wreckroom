@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+case "${1:-}" in
+  -s) printf '%s\n' "${INSTALLER_TEST_OS:?INSTALLER_TEST_OS is required}" ;;
+  -m) printf '%s\n' "${INSTALLER_TEST_ARCH:?INSTALLER_TEST_ARCH is required}" ;;
+  *) printf '%s %s\n' "${INSTALLER_TEST_OS:?}" "${INSTALLER_TEST_ARCH:?}" ;;
+esac

@@ -205,7 +205,7 @@
           <p>
             Supports Apple Silicon macOS and x86_64 or ARM64 Linux. Wreckroom needs
             <a href="https://github.com/superradcompany/microsandbox">Microsandbox</a>;
-            if it is missing, the installer offers to add it through Homebrew.
+            if it is missing, the installer offers to add it through Microsandbox's official macOS/Linux installer.
           </p>
         </div>
         <div class="install-card">
@@ -214,7 +214,7 @@
             <code>curl --proto '=https' --tlsv1.2 -LsSf https://storozhenko98.github.io/wreckroom/install.sh | sh</code>
             <span data-copy-label>COPY</span>
           </button>
-          <p class="install-note">Downloads the correct release, verifies its SHA-256 checksum, installs without sudo, and handles the Microsandbox dependency with your permission.</p>
+          <p class="install-note">Downloads the correct release, verifies its SHA-256 checksum, installs without sudo, configures your PATH, and handles the Microsandbox dependency with your permission.</p>
           <div class="after-install"><span>THEN</span><code>cd your-project &amp;&amp; wreckroom</code></div>
         </div>
       </section>

@@ -25,6 +25,7 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
       - run: sh -n install.sh
+      - run: sh scripts/test-installer.sh
       - name: Check static website
         run: |
           node --check site/app.js
@@ -53,3 +54,15 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - run: cargo check --target ${{ matrix.target }}
+
+  microsandbox-install:
+    name: Microsandbox installer (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify official curl installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_home=$(mktemp -d)
+          HOME="$test_home" curl --proto '=https' --tlsv1.2 -fsSL https://install.microsandbox.dev | HOME="$test_home" sh
+          "$test_home/.local/bin/msb" --version

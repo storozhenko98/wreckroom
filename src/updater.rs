@@ -143,6 +143,8 @@ mod tests {
         let installer = String::from_utf8_lossy(INSTALLER);
         assert!(installer.contains("WRECKROOM_VERSION"));
         assert!(installer.contains("SHA256SUMS"));
-        assert!(installer.contains("superradcompany/tap/microsandbox"));
+        assert!(installer.contains("https://install.microsandbox.dev"));
+        assert!(installer.contains("Added %s to PATH"));
+        assert!(!installer.contains("brew install"));
     }
 }

@@ -2,6 +2,12 @@
 
 All notable changes will be documented here.
 
+## 0.2.1 - 2026-08-05
+
+- Made the shell installer persist Wreckroom's bin directory in the active shell profile and bridge it into a safe, writable directory already on `PATH` when possible.
+- Replaced the Homebrew-only Microsandbox dependency flow with Microsandbox's official macOS/Linux installer.
+- Added a clear refusal when Wreckroom is launched from the user's home directory instead of a project or other intentional workspace.
+
 ## 0.2.0 - 2026-08-05
 
 - Replaced the eager workspace copy with a read-only VirtioFS lower layer and a persistent ext4 OverlayFS upper/work layer.

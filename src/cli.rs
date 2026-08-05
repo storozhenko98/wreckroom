@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
     io::{self, IsTerminal, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result, bail};
@@ -141,19 +141,18 @@ pub fn run() -> Result<i32> {
 
 fn start_session(cli: &Cli, command: Vec<OsString>) -> Result<i32> {
     check_platform()?;
+    let source = std::env::current_dir()
+        .context("read current directory")?
+        .canonicalize()
+        .context("resolve current directory")?;
+    let home = dirs::home_dir().map(|path| path.canonicalize().unwrap_or(path));
+    validate_source(&source, home.as_deref())?;
+
     let mut config = config::load()?;
     apply_overrides(cli, &mut config)?;
     let msb = Msb::new(&config);
     let version = msb.ensure_available()?;
     println!("Microsandbox: {version}");
-
-    let source = std::env::current_dir()
-        .context("read current directory")?
-        .canonicalize()
-        .context("resolve current directory")?;
-    if source.parent().is_none() {
-        bail!("refusing to virtualize the filesystem root");
-    }
 
     println!("Recording baseline for {}...", source.display());
     let baseline = Manifest::scan(&source)?;
@@ -407,6 +406,19 @@ fn check_platform() -> Result<()> {
     }
 }
 
+fn validate_source(source: &Path, home: Option<&Path>) -> Result<()> {
+    if source.parent().is_none() {
+        bail!("refusing to virtualize the filesystem root");
+    }
+    if home.is_some_and(|home| source == home) {
+        bail!(
+            "refusing to virtualize your home directory ({}); change into the project or directory you want to isolate, then run `wreckroom` there",
+            source.display()
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,5 +460,21 @@ mod tests {
             other => panic!("expected run command, got {other:?}"),
         }
         Ok(())
+    }
+
+    #[test]
+    fn refuses_home_directory_as_workspace() {
+        let home = Path::new("/Users/example");
+        let error = validate_source(home, Some(home)).expect_err("home should be refused");
+        assert!(error.to_string().contains("home directory"));
+        assert!(error.to_string().contains("change into the project"));
+    }
+
+    #[test]
+    fn accepts_directory_below_home() -> Result<()> {
+        validate_source(
+            Path::new("/Users/example/Code/project"),
+            Some(Path::new("/Users/example")),
+        )
     }
 }

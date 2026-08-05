@@ -1,6 +1,9 @@
 use std::{
-    ffi::OsString,
+    env,
+    ffi::{OsStr, OsString},
+    fs,
     io::{self, IsTerminal, Write},
+    os::unix::fs::PermissionsExt,
     path::Path,
     process::{Child, Command, Stdio},
     thread,
@@ -14,8 +17,11 @@ use crate::{config::Config, session::Session};
 
 pub struct Msb {
     binary: OsString,
-    brew_managed: bool,
+    auto_managed: bool,
 }
+
+const INSTALL_URL: &str = "https://install.microsandbox.dev";
+const INSTALL_COMMAND: &str = "curl -fsSL https://install.microsandbox.dev | sh";
 
 impl Msb {
     pub fn new(config: &Config) -> Self {
@@ -23,21 +29,35 @@ impl Msb {
         let binary = overridden
             .clone()
             .unwrap_or_else(|| OsString::from(&config.vm.msb_bin));
-        let brew_managed = overridden.is_none() && config.vm.msb_bin == "msb";
+        let auto_managed = overridden.is_none() && config.vm.msb_bin == "msb";
         Self {
             binary,
-            brew_managed,
+            auto_managed,
         }
     }
 
+    fn command_binary(&self) -> OsString {
+        if !self.auto_managed || executable_on_path(&self.binary) {
+            return self.binary.clone();
+        }
+        if let Some(home) = dirs::home_dir() {
+            let installed = home.join(".local/bin/msb");
+            if is_executable(&installed) {
+                return installed.into_os_string();
+            }
+        }
+        self.binary.clone()
+    }
+
     pub fn version(&self) -> Result<String> {
-        let output = Command::new(&self.binary)
+        let binary = self.command_binary();
+        let output = Command::new(&binary)
             .arg("--version")
             .output()
             .with_context(|| {
                 format!(
                     "could not run {:?}; install Microsandbox or set WRECKROOM_MSB",
-                    self.binary
+                    binary
                 )
             })?;
         if !output.status.success() {
@@ -56,22 +76,17 @@ impl Msb {
                 .downcast_ref::<io::Error>()
                 .is_some_and(|error| error.kind() == io::ErrorKind::NotFound)
         });
-        if !self.brew_managed || !missing {
+        if !self.auto_managed || !missing {
             return Err(error);
         }
 
-        let brew = find_brew().context(
-            "Microsandbox is required, and Homebrew was not found. Install Homebrew from \
-             https://brew.sh, then run `brew install superradcompany/tap/microsandbox`",
-        )?;
         if !io::stdin().is_terminal() {
-            bail!(
-                "Microsandbox is required. Install it with \
-                 `brew install superradcompany/tap/microsandbox`"
-            );
+            bail!("Microsandbox is required. Install it with `{INSTALL_COMMAND}`");
         }
 
-        print!("Microsandbox is required. Install it with Homebrew now? [Y/n] ");
+        print!(
+            "Microsandbox is required. Install it with its official macOS/Linux installer now? [Y/n] "
+        );
         io::stdout().flush().context("flush dependency prompt")?;
         let mut answer = String::new();
         io::stdin()
@@ -81,19 +96,10 @@ impl Msb {
             answer.trim().to_ascii_lowercase().as_str(),
             "" | "y" | "yes"
         ) {
-            bail!(
-                "Microsandbox installation declined; run \
-                 `brew install superradcompany/tap/microsandbox` when ready"
-            );
+            bail!("Microsandbox installation declined; run `{INSTALL_COMMAND}` when ready");
         }
 
-        let status = Command::new(brew)
-            .args(["install", "superradcompany/tap/microsandbox"])
-            .status()
-            .context("launch Homebrew")?;
-        if !status.success() {
-            bail!("Homebrew failed to install Microsandbox with {status}");
-        }
+        install_microsandbox()?;
         self.version()
             .context("Microsandbox was installed, but `msb --version` still failed")
     }
@@ -117,7 +123,7 @@ impl Msb {
             session.volume_name, config.vm.disk
         );
 
-        let mut command = Command::new(&self.binary);
+        let mut command = Command::new(self.command_binary());
         command
             .arg("create")
             .arg("--name")
@@ -138,7 +144,7 @@ impl Msb {
     }
 
     pub fn prepare_workspace(&self, session: &Session) -> Result<()> {
-        let mut command = Command::new(&self.binary);
+        let mut command = Command::new(self.command_binary());
         command
             .arg("exec")
             .arg("--no-tty")
@@ -154,7 +160,7 @@ impl Msb {
     }
 
     pub fn exec(&self, session: &Session, command_args: &[OsString], shell: &str) -> Result<i32> {
-        let mut command = Command::new(&self.binary);
+        let mut command = Command::new(self.command_binary());
         command
             .arg("exec")
             .arg(&session.sandbox_name)
@@ -174,9 +180,10 @@ impl Msb {
     pub fn copy_workspace_out(&self, session: &Session, destination: &Path) -> Result<()> {
         // Microsandbox may clean up mounts made by a completed exec request. Keep
         // the request that created the OverlayFS mount alive for the entire copy.
-        let mount = WorkspaceMount::start(&self.binary, session)?;
+        let binary = self.command_binary();
+        let mount = WorkspaceMount::start(&binary, session)?;
         let source = format!("{}:{}", session.sandbox_name, session.guest_workdir);
-        let mut command = Command::new(&self.binary);
+        let mut command = Command::new(&binary);
         command
             .arg("copy")
             .arg("--quiet")
@@ -188,14 +195,15 @@ impl Msb {
     }
 
     pub fn remove(&self, session: &Session) -> Result<()> {
-        let mut remove_sandbox = Command::new(&self.binary);
+        let binary = self.command_binary();
+        let mut remove_sandbox = Command::new(&binary);
         remove_sandbox
             .arg("rm")
             .arg("--force")
             .arg(&session.sandbox_name);
         let sandbox_result = run_checked(&mut remove_sandbox, "remove sandbox");
 
-        let mut remove_volume = Command::new(&self.binary);
+        let mut remove_volume = Command::new(&binary);
         remove_volume
             .arg("volume")
             .arg("rm")
@@ -206,19 +214,47 @@ impl Msb {
     }
 }
 
-fn find_brew() -> Option<OsString> {
-    [
-        OsString::from("brew"),
-        OsString::from("/opt/homebrew/bin/brew"),
-        OsString::from("/home/linuxbrew/.linuxbrew/bin/brew"),
-    ]
-    .into_iter()
-    .find(|candidate| {
-        Command::new(candidate)
-            .arg("--version")
-            .output()
-            .is_ok_and(|output| output.status.success())
+fn install_microsandbox() -> Result<()> {
+    let mut downloader = Command::new("curl")
+        .args(["--proto", "=https", "--tlsv1.2", "-fsSL", INSTALL_URL])
+        .stdout(Stdio::piped())
+        .spawn()
+        .context("launch curl for the Microsandbox installer")?;
+    let script = downloader
+        .stdout
+        .take()
+        .context("capture the Microsandbox installer")?;
+    let installer_status = Command::new("sh")
+        .stdin(Stdio::from(script))
+        .status()
+        .context("launch the Microsandbox installer")?;
+    let download_status = downloader
+        .wait()
+        .context("wait for the Microsandbox installer download")?;
+    if !download_status.success() {
+        bail!("Microsandbox installer download failed with {download_status}");
+    }
+    if !installer_status.success() {
+        bail!("Microsandbox installer failed with {installer_status}");
+    }
+    Ok(())
+}
+
+fn executable_on_path(binary: &OsStr) -> bool {
+    let path = Path::new(binary);
+    if path.components().count() > 1 {
+        return is_executable(path);
+    }
+    env::var_os("PATH").is_some_and(|paths| {
+        env::split_paths(&paths)
+            .map(|directory| directory.join(path))
+            .any(|candidate| is_executable(&candidate))
     })
+}
+
+fn is_executable(path: &Path) -> bool {
+    fs::metadata(path)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
 
 const WORKSPACE_SCRIPT: &str = r#"set -eu
@@ -413,7 +449,7 @@ fn run_checked(command: &mut Command, description: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EXEC_SCRIPT, HOLD_WORKSPACE_SCRIPT, WORKSPACE_SCRIPT};
+    use super::{EXEC_SCRIPT, HOLD_WORKSPACE_SCRIPT, INSTALL_COMMAND, WORKSPACE_SCRIPT};
 
     #[test]
     fn workspace_uses_overlayfs_without_eager_copy() {
@@ -425,5 +461,14 @@ mod tests {
         assert!(!WORKSPACE_SCRIPT.contains("cp -a"));
         assert!(EXEC_SCRIPT.contains("exec \"$@\""));
         assert!(HOLD_WORKSPACE_SCRIPT.contains("while [ ! -e \"$stop\" ]"));
+    }
+
+    #[test]
+    fn dependency_install_command_is_cross_platform() {
+        assert_eq!(
+            INSTALL_COMMAND,
+            "curl -fsSL https://install.microsandbox.dev | sh"
+        );
+        assert!(!INSTALL_COMMAND.contains("brew"));
     }
 }
