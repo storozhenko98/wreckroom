@@ -25,6 +25,12 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
       - run: sh -n install.sh
+      - name: Check static website
+        run: |
+          node --check site/app.js
+          test -s site/index.html
+          test -s site/styles.css
+          test -s site/og.png
 
   cross-check:
     strategy:

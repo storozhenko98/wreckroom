@@ -3,6 +3,8 @@
 [![CI](https://github.com/storozhenko98/wreckroom/actions/workflows/ci.yml/badge.svg)](https://github.com/storozhenko98/wreckroom/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/storozhenko98/wreckroom)](https://github.com/storozhenko98/wreckroom/releases/latest)
 
+[Website](https://storozhenko98.github.io/wreckroom/) · [Latest release](https://github.com/storozhenko98/wreckroom/releases/latest)
+
 Give any command a disposable copy of the current directory. Review what comes back.
 
 ```console
@@ -41,7 +43,7 @@ Intel Macs and Windows are intentionally not supported in this release.
 The installer downloads the matching binary from the [latest GitHub release](https://github.com/storozhenko98/wreckroom/releases/latest), verifies it against `SHA256SUMS`, and installs it to `~/.local/bin`:
 
 ```console
-curl --proto '=https' --tlsv1.2 -LsSf https://raw.githubusercontent.com/storozhenko98/wreckroom/main/install.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://storozhenko98.github.io/wreckroom/install.sh | sh
 ```
 
 Wreckroom requires [Microsandbox 0.6.8 or newer](https://github.com/superradcompany/microsandbox#-getting-started). If `msb` is missing, the installer and CLI offer to install it with:
