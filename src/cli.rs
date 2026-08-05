@@ -13,6 +13,7 @@ use crate::{
     manifest::{self, Manifest},
     msb::Msb,
     session::{self, Session, SessionStatus},
+    updater,
 };
 
 #[derive(Debug, Parser)]
@@ -20,7 +21,7 @@ use crate::{
     name = "wreckroom",
     version,
     about = "Give any command a disposable copy of the current directory",
-    long_about = "Wreckroom runs a command inside a Microsandbox microVM. The current directory is copied into guest-private storage; the host is changed only by an explicit apply. Unknown subcommands are treated as commands to run, so `wreckroom claude` works."
+    long_about = "Wreckroom runs a command inside a Microsandbox microVM. The current directory becomes a copy-on-write guest workspace; the host is changed only by an explicit apply. Unknown subcommands are treated as commands to run, so `wreckroom claude` works."
 )]
 struct Cli {
     /// Expose the parent directory read-only while keeping the current directory private.
@@ -69,6 +70,8 @@ enum Command {
     Discard(SessionArgs),
     /// Check host and Microsandbox readiness.
     Doctor,
+    /// Install the newest Wreckroom release over this executable.
+    Update,
     /// Inspect or initialize user configuration.
     Config {
         #[command(subcommand)]
@@ -113,12 +116,22 @@ enum ConfigCommand {
 pub fn run() -> Result<i32> {
     let mut cli = Cli::parse();
     let command = cli.command.take();
+    if matches!(
+        command,
+        Some(Command::Run(_)) | Some(Command::External(_)) | None
+    ) && updater::check_and_prompt().unwrap_or_else(|error| {
+        eprintln!("wreckroom: update check skipped: {error:#}");
+        false
+    }) {
+        return Ok(0);
+    }
     match command {
         Some(Command::List) => list_sessions(),
         Some(Command::Changes(args)) => show_changes(args.session.as_deref()),
         Some(Command::Apply(args)) => apply_session(args.session.as_deref(), args.force),
         Some(Command::Discard(args)) => discard_session(args.session.as_deref()),
         Some(Command::Doctor) => doctor(),
+        Some(Command::Update) => updater::update_now(),
         Some(Command::Config { command }) => config_command(command),
         Some(Command::Run(args)) => start_session(&cli, args.command),
         Some(Command::External(command)) => start_session(&cli, command),
@@ -131,7 +144,7 @@ fn start_session(cli: &Cli, command: Vec<OsString>) -> Result<i32> {
     let mut config = config::load()?;
     apply_overrides(cli, &mut config)?;
     let msb = Msb::new(&config);
-    let version = msb.version()?;
+    let version = msb.ensure_available()?;
     println!("Microsandbox: {version}");
 
     let source = std::env::current_dir()
@@ -268,6 +281,7 @@ fn show_changes(id: Option<&str>) -> Result<i32> {
     let session = session::resolve(id, &current)?;
     let config = config::load()?;
     let msb = Msb::new(&config);
+    msb.ensure_available()?;
     let result_path = session.export_result(&msb)?;
     let baseline = session.load_baseline()?;
     let result = Manifest::scan(&result_path)?;
@@ -280,6 +294,7 @@ fn apply_session(id: Option<&str>, force: bool) -> Result<i32> {
     let mut session = session::resolve(id, &current)?;
     let config = config::load()?;
     let msb = Msb::new(&config);
+    msb.ensure_available()?;
     let result_path = session.export_result(&msb)?;
     let baseline = session.load_baseline()?;
     let outcome = apply::apply(&session.source, &result_path, &baseline, force)?;
@@ -301,6 +316,7 @@ fn discard_session(id: Option<&str>) -> Result<i32> {
     let session = session::resolve(id, &current)?;
     let config = config::load()?;
     let msb = Msb::new(&config);
+    msb.ensure_available()?;
     msb.remove(&session)?;
     session.remove_local_state()?;
     println!("Discarded session {}.", session.id);

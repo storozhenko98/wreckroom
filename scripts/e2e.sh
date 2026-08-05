@@ -20,12 +20,34 @@ cp -R "$project_root/tests/fixtures/workspace" "$e2e_root/source"
 (
   cd "$e2e_root/source"
   WRECKROOM_HOME="$e2e_root/wreckroom-home" "$wreckroom_bin" run -- \
-    /bin/sh -ec 'printf "changed\n" > keep.txt; rm delete.txt; mkdir generated; printf "new\n" > generated/new.txt'
+    /bin/sh -ec '
+      test -d /wreckroom/state/upper
+      test -d /wreckroom/state/work
+      test ! -e /wreckroom/state/workspace
+      test ! -e /wreckroom/state/upper/keep.txt
+      printf "changed\n" > keep.txt
+      rm delete.txt
+      mkdir generated
+      printf "new\n" > generated/new.txt
+      test -f /wreckroom/state/upper/keep.txt
+    '
 )
 
 test "$(sed -n '1p' "$e2e_root/source/keep.txt")" = original
 test -f "$e2e_root/source/delete.txt"
 test ! -e "$e2e_root/source/generated"
+
+session_file=$(find "$e2e_root/wreckroom-home/sessions" -name session.json -type f | LC_ALL=C sort | tail -n 1)
+sandbox_name=$(sed -n 's/.*"sandbox_name": "\([^"]*\)".*/\1/p' "$session_file")
+test -n "$sandbox_name"
+"${WRECKROOM_MSB:-msb}" stop --quiet "$sandbox_name"
+(
+  cd "$e2e_root/source"
+  WRECKROOM_HOME="$e2e_root/wreckroom-home" "$wreckroom_bin" changes
+) | tee "$e2e_root/restarted-changes.txt"
+grep -q '^D  delete.txt$' "$e2e_root/restarted-changes.txt"
+grep -q '^A  generated/new.txt$' "$e2e_root/restarted-changes.txt"
+grep -q '^M  keep.txt$' "$e2e_root/restarted-changes.txt"
 
 (
   cd "$e2e_root/source"

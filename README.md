@@ -1,5 +1,8 @@
 # Wreckroom
 
+[![CI](https://github.com/storozhenko98/wreckroom/actions/workflows/ci.yml/badge.svg)](https://github.com/storozhenko98/wreckroom/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/storozhenko98/wreckroom)](https://github.com/storozhenko98/wreckroom/releases/latest)
+
 Give any command a disposable copy of the current directory. Review what comes back.
 
 ```console
@@ -15,7 +18,7 @@ M  app.txt
 
 Wreckroom runs the command inside a local [Microsandbox](https://github.com/superradcompany/microsandbox) microVM. The guest gets root and a private workspace; the source directory is mounted read-only. Nothing is written back until `wreckroom apply` or the interactive apply choice.
 
-This is an early alpha. The isolation, read-only inheritance, export, diff, conflict detection, apply, and discard paths work. The current version eagerly copies the directory into a private guest disk at startup; true copy-on-write startup is the next performance milestone.
+This is an early alpha. The isolation, read-only inheritance, copy-on-write workspace, export, diff, conflict detection, apply, and discard paths work.
 
 ## What works
 
@@ -33,15 +36,37 @@ This is an early alpha. The isolation, read-only inheritance, export, diff, conf
 
 Intel Macs and Windows are intentionally not supported in this release.
 
-## Install from source
+## Install
 
-Install [Microsandbox 0.6.8 or newer](https://github.com/superradcompany/microsandbox#-getting-started). On Apple Silicon with Homebrew:
+The installer downloads the matching binary from the [latest GitHub release](https://github.com/storozhenko98/wreckroom/releases/latest), verifies it against `SHA256SUMS`, and installs it to `~/.local/bin`:
+
+```console
+curl --proto '=https' --tlsv1.2 -LsSf https://raw.githubusercontent.com/storozhenko98/wreckroom/main/install.sh | sh
+```
+
+Wreckroom requires [Microsandbox 0.6.8 or newer](https://github.com/superradcompany/microsandbox#-getting-started). If `msb` is missing, the installer and CLI offer to install it with:
 
 ```console
 brew install superradcompany/tap/microsandbox
 ```
 
-Then install Wreckroom:
+They never install Homebrew itself. If Homebrew is missing, install it from [brew.sh](https://brew.sh) first. An existing manual Microsandbox installation is accepted; set `WRECKROOM_MSB` when its executable is not named `msb`.
+
+To install a specific release or directory:
+
+```console
+WRECKROOM_VERSION=v0.2.0 WRECKROOM_INSTALL_DIR="$HOME/bin" sh install.sh
+```
+
+Set `WRECKROOM_INSTALL_DEPS=0` to skip the installer dependency check, or `WRECKROOM_ASSUME_YES=1` for non-interactive dependency installation.
+
+Release builds check GitHub briefly when starting an interactive workspace and offer to update when a newer version exists. You can also check explicitly:
+
+```console
+wreckroom update
+```
+
+### Install from source
 
 ```console
 git clone https://github.com/storozhenko98/wreckroom.git
@@ -50,7 +75,7 @@ cargo install --path .
 wreckroom doctor
 ```
 
-Rust 1.85 or newer is required when installing from source. Prebuilt Wreckroom binaries will follow once the CLI contract settles.
+Rust 1.85 or newer is required when installing from source.
 
 ## Quick test
 
@@ -91,7 +116,7 @@ From `product/app`:
 wreckroom --inherit run -- sh -c 'cp ../shared/example.json .'
 ```
 
-Inside the guest, `product` is a read-only mount and the private `app` workspace is bind-mounted over its original child path. `../shared` therefore works normally, but an attempted write to it fails with a read-only-filesystem error. `--inherit` is never implicit because the parent may contain secrets or unrelated projects.
+Inside the guest, `product` is a read-only mount and a writable OverlayFS view of `app` is mounted over its original child path. `../shared` therefore works normally, but an attempted write to it fails with a read-only-filesystem error. `--inherit` is never implicit because the parent may contain secrets or unrelated projects.
 
 ## Coding agents
 
@@ -150,20 +175,20 @@ Project-controlled configuration is not accepted yet. When added, it will be req
 ```text
 host current directory (read-only mount)
               |
-              | initial copy
+              | OverlayFS lower
               v
-private ext4 workspace disk inside one microVM
+merged workspace inside one microVM <--- private ext4 upper/work disk
               |
               | command runs as guest root
               v
 safe copy-out -> diff/conflict check -> explicit host apply
 ```
 
-With `--inherit`, the parent is mounted read-only at `/work/<parent>` and the private workspace is mounted over `/work/<parent>/<current>`.
+With `--inherit`, the parent is mounted read-only at `/work/<parent>` and the merged current-directory workspace is mounted over `/work/<parent>/<current>`.
 
 Wreckroom uses Microsandbox for the VM, OCI image, read-only host mount, private ext4 volume, terminal attachment, and file export. Wreckroom owns baseline manifests, session metadata, change review, conflict checks, and writeback.
 
-See [Architecture](docs/ARCHITECTURE.md) for the trust boundaries and [Roadmap](docs/ROADMAP.md) for the path from this correctness-first copy implementation to fast COW startup.
+See [Architecture](docs/ARCHITECTURE.md) for the trust boundaries and [Roadmap](docs/ROADMAP.md) for planned environment and performance work.
 
 ## Safety boundaries and alpha limitations
 
@@ -171,7 +196,8 @@ See [Architecture](docs/ARCHITECTURE.md) for the trust boundaries and [Roadmap](
 - Network access can cause external side effects that filesystem discard cannot undo.
 - `--inherit` reveals the readable parent tree to the guest.
 - Microsandbox is beta software. A separate guest kernel is a stronger boundary than a shared-kernel container, but Wreckroom does not claim perfect security.
-- Startup currently copies every source entry into the private disk and can be slow for large repositories or dependency trees.
+- Startup does not copy source contents into the private disk, but baseline conflict protection still reads and hashes every source file. Very large dependency trees can therefore take time to scan.
+- The read-only lower mount is live rather than a point-in-time snapshot. Concurrent host changes can become visible in the guest until that path is copied up; apply still checks the launch baseline and refuses divergent writes.
 - Paths must be valid UTF-8. Files, directories, and symlinks are supported; sockets, devices, and other special files are rejected.
 - Absolute or workspace-escaping symlinks are refused during apply. Microsandbox may also refuse them during safe copy-out.
 - File contents, Unix modes, directories, and safe symlinks are handled. Hard-link identity, ACLs, extended attributes, ownership, and original timestamps are not preserved yet.
@@ -188,7 +214,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-The unit suite exercises manifest changes, ordinary apply, conflict refusal, directory-deletion conflicts, symlink escape refusal, and forced type replacement. The initial release was additionally exercised end to end against Microsandbox 0.6.8 on Apple Silicon for default isolation, review/apply/discard, conflict refusal, and read-only parent inheritance.
+The unit suite exercises manifest changes, ordinary apply, conflict refusal, directory-deletion conflicts, symlink escape refusal, forced type replacement, the COW setup contract, and update metadata. Releases are additionally exercised end to end against Microsandbox on Apple Silicon for default isolation, merged-view review/apply/discard, conflict refusal, and read-only parent inheritance.
 
 With Microsandbox installed, rerun the destructive-behavior smoke test in an automatically cleaned temporary directory:
 

@@ -257,6 +257,7 @@ fn safe_component(component: &std::ffi::OsStr) -> Result<String> {
         || component == "."
         || component == ".."
         || component.contains(':')
+        || component.contains(',')
         || component.chars().any(char::is_control)
     {
         bail!("workspace path component `{component}` is not supported");
