@@ -4,6 +4,7 @@ mod config;
 mod manifest;
 mod msb;
 mod session;
+mod updater;
 
 use std::process::ExitCode;
 
