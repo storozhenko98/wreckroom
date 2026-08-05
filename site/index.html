@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0d0f">
+    <meta name="description" content="Give any command a private copy-on-write workspace. Review the damage before it reaches your files.">
+    <link rel="canonical" href="https://storozhenko98.github.io/wreckroom/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Wreckroom — let it break things somewhere safe">
+    <meta property="og:description" content="A local microVM around any directory. Private COW writes, explicit capabilities, and review before apply.">
+    <meta property="og:url" content="https://storozhenko98.github.io/wreckroom/">
+    <meta property="og:image" content="https://storozhenko98.github.io/wreckroom/og.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Wreckroom — let it break things somewhere safe.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Wreckroom — let it break things somewhere safe">
+    <meta name="twitter:description" content="Virtualize any directory for one command, then review and explicitly apply the result.">
+    <meta name="twitter:image" content="https://storozhenko98.github.io/wreckroom/og.png">
+    <title>Wreckroom — let it break things somewhere safe</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="#top" aria-label="Wreckroom home">
+        <span class="mark" aria-hidden="true">W/</span>
+        <span>WRECKROOM</span>
+      </a>
+      <nav aria-label="Primary navigation">
+        <a href="#how">How it works</a>
+        <a href="#docker">Not Docker</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/storozhenko98/wreckroom">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">A DISPOSABLE ROOM FOR ANY DIRECTORY</p>
+          <h1 id="hero-title">Let it break things somewhere safe.</h1>
+          <p class="lede">
+            Wreckroom puts the current directory and one command inside a local microVM.
+            The command gets a private copy-on-write workspace. Your real files stay untouched
+            until you review the result and explicitly apply it.
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" href="#install">Install Wreckroom</a>
+            <a class="button secondary" href="https://github.com/storozhenko98/wreckroom/releases/latest">Latest release</a>
+          </div>
+          <div class="proof-row" aria-label="Project details">
+            <span>No Git required</span>
+            <span>No worktrees</span>
+            <span>Network off by default</span>
+            <span>Apache-2.0</span>
+          </div>
+        </div>
+
+        <div class="terminal-shell" aria-label="Wreckroom terminal session preview">
+          <div class="terminal-bar">
+            <div class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span>payments — wreckroom</span>
+            <span class="terminal-state">ISOLATED</span>
+          </div>
+          <div class="terminal">
+            <div><span class="prompt">$</span> cd payments</div>
+            <div><span class="prompt">$</span> wreckroom claude</div>
+            <div class="room-line"><b>ROOM</b> 20260805-141302-5fe817d2</div>
+            <div class="meta-grid">
+              <span>workspace</span><strong>/work/payments</strong>
+              <span>storage</span><strong>private COW</strong>
+              <span>parent</span><strong>hidden</strong>
+              <span>network</span><strong>off</strong>
+            </div>
+            <div class="agent-lines">
+              <p><span>›</span> I found a refund race in the retry path.</p>
+              <p><span>›</span> Fixing it and adding a regression test…</p>
+              <p><span>✓</span> 18 tests passed.</p>
+            </div>
+            <div class="divider"></div>
+            <div class="export-line">Exporting private workspace for review…</div>
+            <div class="change"><b class="modified">M</b> src/refund.rs</div>
+            <div class="change"><b class="added">A</b> tests/refund_race.rs</div>
+            <div class="change"><b class="deleted">D</b> notes/old-plan.md</div>
+            <div class="decision"><strong>[r]</strong>eview&nbsp;&nbsp; <strong>[a]</strong>pply&nbsp;&nbsp; <strong>[k]</strong>eep&nbsp;&nbsp; <strong>[d]</strong>iscard <i>▌</i></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="statement" aria-label="Product principle">
+        <p>The directory is the unit. The command is temporary. Writeback is a decision.</p>
+      </section>
+
+      <section class="mechanism" id="how" aria-labelledby="how-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">COPY-ON-WRITE, NOT COPY-AND-HOPE</p>
+            <h2 id="how-title">Your files are the floor, never the crash site.</h2>
+          </div>
+          <p class="section-intro">Wreckroom composes Microsandbox primitives into a directory transaction with review and conflict checks.</p>
+        </div>
+
+        <div class="layer-diagram" aria-label="Copy-on-write workspace layers">
+          <div class="layer lower">
+            <span>01 · LOWER</span>
+            <strong>Current directory</strong>
+            <small>Mounted read-only from the host</small>
+          </div>
+          <div class="layer-symbol" aria-hidden="true">+</div>
+          <div class="layer upper">
+            <span>02 · UPPER</span>
+            <strong>Private ext4 disk</strong>
+            <small>Only changed blocks and whiteouts</small>
+          </div>
+          <div class="layer-symbol" aria-hidden="true">=</div>
+          <div class="layer merged">
+            <span>03 · MERGED</span>
+            <strong>Writable workspace</strong>
+            <small>What the command sees</small>
+          </div>
+        </div>
+
+        <div class="steps">
+          <article>
+            <span>01</span>
+            <h3>Enter any directory</h3>
+            <p>No repository metadata, branch convention, worktree, or orchestrator integration is required.</p>
+            <code>cd anything &amp;&amp; wreckroom</code>
+          </article>
+          <article>
+            <span>02</span>
+            <h3>Run anything inside</h3>
+            <p>The command gets guest root in its own Linux microVM. Networking remains disabled unless you grant <code>--net</code>.</p>
+            <code>wreckroom run -- make test</code>
+          </article>
+          <article>
+            <span>03</span>
+            <h3>Review before apply</h3>
+            <p>Additions, edits, deletions, modes, and safe symlinks are exported and compared with the launch baseline.</p>
+            <code>wreckroom changes</code>
+          </article>
+        </div>
+      </section>
+
+      <section class="inherit-section" aria-labelledby="inherit-title">
+        <div class="inherit-copy">
+          <p class="eyebrow">OPEN THE DOOR ONE LEVEL</p>
+          <h2 id="inherit-title">Need something from next door?</h2>
+          <p>
+            Default Wreckroom sees only the current directory. Add <code>--inherit</code> and the
+            parent becomes readable: copy a sibling file in, inspect shared context, keep everything
+            outside the current directory read-only.
+          </p>
+        </div>
+        <div class="tree-card" aria-label="Inherited parent directory example">
+          <div><i>▾</i> product/ <em>READ ONLY</em></div>
+          <div class="child active"><i>▾</i> app/ <em>PRIVATE COW</em></div>
+          <div class="file">index.ts</div>
+          <div class="file">package.json</div>
+          <div class="child"><i>▸</i> shared/ <em>READ ONLY</em></div>
+          <code>wreckroom --inherit</code>
+        </div>
+      </section>
+
+      <section class="comparison" id="docker" aria-labelledby="docker-title">
+        <div class="section-heading compact">
+          <div>
+            <p class="eyebrow">SO, IS THIS DOCKER?</p>
+            <h2 id="docker-title">Different boundary. Different job.</h2>
+          </div>
+        </div>
+        <div class="comparison-grid">
+          <div class="comparison-head"><span></span><strong>Wreckroom</strong><strong>Docker</strong></div>
+          <div><span>Starts from</span><b>Your current directory + command</b><p>An image, build, or service definition</p></div>
+          <div><span>Primary job</span><b>Disposable, reviewable filesystem work</b><p>Package and run applications and services</p></div>
+          <div><span>Isolation</span><b>Dedicated microVM kernel</b><p>Usually shares the host kernel</p></div>
+          <div><span>Host writes</span><b>Explicit review and apply</b><p>Whatever mounted volumes permit</p></div>
+          <div><span>Setup</span><b>Run it in any directory</b><p>Choose or build an image and mounts</p></div>
+        </div>
+      </section>
+
+      <section class="capabilities" aria-labelledby="capabilities-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">CAPABILITIES ARE EXPLICIT</p>
+            <h2 id="capabilities-title">Isolation you can explain.</h2>
+          </div>
+        </div>
+        <div class="feature-grid">
+          <article><span>01</span><h3>MicroVM boundary</h3><p>Microsandbox supplies the VM, guest kernel, OCI image, terminal, and private disk.</p></article>
+          <article><span>02</span><h3>Network by choice</h3><p>Sessions begin offline. Grant network access per run with <code>--net</code> or configure your own default.</p></article>
+          <article><span>03</span><h3>Conflict-aware apply</h3><p>If the host and session diverge on the same path, normal apply refuses to overwrite it.</p></article>
+          <article><span>04</span><h3>Keep or discard</h3><p>Retain a session and inspect it later, or remove the sandbox, private disk, and metadata together.</p></article>
+          <article><span>05</span><h3>Agent-neutral</h3><p><code>wreckroom claude</code>, <code>wreckroom codex</code>, a shell, a build, or your own tool all use the same contract.</p></article>
+          <article><span>06</span><h3>Configurable</h3><p>Choose image, CPU, memory, disk, shell, networking, and writeback policy in TOML or per invocation.</p></article>
+        </div>
+      </section>
+
+      <section class="install-section" id="install" aria-labelledby="install-title">
+        <div>
+          <p class="eyebrow">START WITH ONE COMMAND</p>
+          <h2 id="install-title">Build the room.</h2>
+          <p>
+            Supports Apple Silicon macOS and x86_64 or ARM64 Linux. Wreckroom needs
+            <a href="https://github.com/superradcompany/microsandbox">Microsandbox</a>;
+            if it is missing, the installer offers to add it through Homebrew.
+          </p>
+        </div>
+        <div class="install-card">
+          <p>CLICK TO COPY</p>
+          <button class="install-command" type="button" data-copy-command aria-label="Copy install command">
+            <code>curl --proto '=https' --tlsv1.2 -LsSf https://storozhenko98.github.io/wreckroom/install.sh | sh</code>
+            <span data-copy-label>COPY</span>
+          </button>
+          <p class="install-note">Downloads the correct release, verifies its SHA-256 checksum, installs without sudo, and handles the Microsandbox dependency with your permission.</p>
+          <div class="after-install"><span>THEN</span><code>cd your-project &amp;&amp; wreckroom</code></div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wordmark"><span class="mark" aria-hidden="true">W/</span><span>WRECKROOM</span></div>
+      <p>A disposable room for dangerous work.</p>
+      <div class="footer-links">
+        <a href="https://github.com/storozhenko98/wreckroom">Source</a>
+        <a href="https://github.com/storozhenko98/wreckroom/releases">Releases</a>
+        <a href="https://github.com/storozhenko98/wreckroom/blob/main/LICENSE">License</a>
+      </div>
+    </footer>
+
+    <div class="toast" role="status" aria-live="polite" data-toast>Install command copied.</div>
+  </body>
+</html>

@@ -6,6 +6,7 @@ rust-version = "1.85"
 description = "A transactional shell for disposable directory workspaces"
 license = "Apache-2.0"
 repository = "https://github.com/storozhenko98/wreckroom"
+homepage = "https://storozhenko98.github.io/wreckroom/"
 readme = "README.md"
 keywords = ["sandbox", "microvm", "agents", "cli", "isolation"]
 categories = ["command-line-utilities", "development-tools"]
